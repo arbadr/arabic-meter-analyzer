@@ -382,7 +382,8 @@
         if (char === '*') {
           items.push({ type: 'separator', char: '*' });
           marks.push(null);  // separators don't have marks
-        } else if (/\p{L}/u.test(char)) {
+        } else if (!/\s/.test(char)) {
+          // Any non-whitespace, non-separator character is markable
           items.push({ type: 'letter', char: char });
           marks.push(null);  // initially unmarked
         }
