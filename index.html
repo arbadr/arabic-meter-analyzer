@@ -144,6 +144,17 @@
       background: #ecf0f1;
     }
 
+    .separator {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 12px;
+      font-size: 28px;
+      color: #95a5a6;
+      user-select: none;
+      height: 70px;
+    }
+
     .pattern-display {
       font-family: 'Courier New', monospace;
       font-size: 24px;
@@ -300,6 +311,7 @@
     <h3>How to use:</h3>
     <ul>
       <li>Enter your text below and click "Analyze Text"</li>
+      <li>Use <code>*</code> to add visual separators between feet/words</li>
       <li>Click each letter to cycle through: unmarked → / (mutaḥarrik) → o (sâkin)</li>
       <li>The pattern will be compared against 14 Arabic meters</li>
     </ul>
@@ -358,14 +370,23 @@
       { name: "Xafîf", pattern: "/o//o/o/o/o//o/o//o/o", foot: "fâˁilâtun + mustafˁilun + fâˁilâtun", repeat: 1 }
     ];
 
-    let letters = [];
+    let items = [];  // {type: 'letter'|'separator', char: string}
     let marks = [];
 
     function analyzeText() {
       const text = document.getElementById('inputText').value;
-      // Filter to only letters (including Arabic, Latin, and other scripts)
-      letters = text.split('').filter(char => /\p{L}/u.test(char));
-      marks = new Array(letters.length).fill(null);
+      items = [];
+      marks = [];
+
+      for (const char of text) {
+        if (char === '*') {
+          items.push({ type: 'separator', char: '*' });
+          marks.push(null);  // separators don't have marks
+        } else if (/\p{L}/u.test(char)) {
+          items.push({ type: 'letter', char: char });
+          marks.push(null);  // initially unmarked
+        }
+      }
       renderLetters();
       updatePattern();
     }
@@ -380,12 +401,16 @@
 
     function renderLetters() {
       const container = document.getElementById('lettersContainer');
-      if (letters.length === 0) {
+      if (items.length === 0) {
         container.innerHTML = '<span style="color: #95a5a6;">Enter text and click "Analyze Text"</span>';
         return;
       }
 
-      container.innerHTML = letters.map((letter, index) => {
+      container.innerHTML = items.map((item, index) => {
+        if (item.type === 'separator') {
+          return '<div class="separator">*</div>';
+        }
+
         const mark = marks[index];
         let markClass = 'mark-none';
         let markSymbol = '?';
@@ -400,7 +425,7 @@
 
         return `
           <div class="letter-box" onclick="toggleMark(${index})">
-            <div class="letter">${letter}</div>
+            <div class="letter">${item.char}</div>
             <div class="mark ${markClass}">${markSymbol}</div>
           </div>
         `;
@@ -422,22 +447,36 @@
 
     function updatePattern() {
       const patternDisplay = document.getElementById('patternDisplay');
-      const pattern = marks.filter(m => m !== null).join('');
 
-      if (pattern.length === 0) {
+      // Build display pattern (with spaces for separators) and match pattern (without)
+      let displayParts = [];
+      let matchPattern = '';
+
+      items.forEach((item, index) => {
+        if (item.type === 'separator') {
+          displayParts.push(' ');
+        } else if (marks[index] !== null) {
+          displayParts.push(marks[index]);
+          matchPattern += marks[index];
+        }
+      });
+
+      if (matchPattern.length === 0) {
         patternDisplay.innerHTML = '-';
         document.getElementById('resultsList').innerHTML =
           '<li class="result-item" style="color: #95a5a6;">Mark letters above to see matches</li>';
         return;
       }
 
-      // Color-code the pattern display
-      patternDisplay.innerHTML = pattern.split('').map(char =>
-        char === '/' ? '<span class="slash">/</span>' : '<span class="o">o</span>'
+      // Color-code the pattern display (with spaces for separators)
+      patternDisplay.innerHTML = displayParts.map(char =>
+        char === '/' ? '<span class="slash">/</span>'
+        : char === 'o' ? '<span class="o">o</span>'
+        : '&nbsp;&nbsp;'
       ).join('');
 
-      // Calculate matches
-      const results = calculateMatches(pattern);
+      // Calculate matches using pattern without spaces
+      const results = calculateMatches(matchPattern);
       renderResults(results);
     }
 
