@@ -155,6 +155,30 @@
       height: 70px;
     }
 
+    .line-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 0;
+      border-bottom: 1px dashed #ddd;
+    }
+
+    .line-container:last-child {
+      border-bottom: none;
+    }
+
+    .pattern-line {
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed #455a64;
+    }
+
+    .pattern-line:last-child {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
     .pattern-display {
       font-family: 'Courier New', monospace;
       font-size: 24px;
@@ -370,23 +394,32 @@
       { name: "Xafîf", pattern: "/o//o/o/o/o//o/o//o/o", foot: "fâˁilâtun + mustafˁilun + fâˁilâtun", repeat: 1 }
     ];
 
-    let items = [];  // {type: 'letter'|'separator', char: string}
-    let marks = [];
+    let lines = [];  // Array of arrays: each line contains {type: 'letter'|'separator', char: string}
+    let marks = [];  // Parallel structure: array of arrays
 
     function analyzeText() {
       const text = document.getElementById('inputText').value;
-      items = [];
+      const inputLines = text.split('\n');
+      lines = [];
       marks = [];
 
-      for (const char of text) {
-        if (char === '*') {
-          items.push({ type: 'separator', char: '*' });
-          marks.push(null);  // separators don't have marks
-        } else if (!/\s/.test(char)) {
-          // Any non-whitespace, non-separator character is markable
-          items.push({ type: 'letter', char: char });
-          marks.push(null);  // initially unmarked
+      for (const line of inputLines) {
+        const lineItems = [];
+        const lineMarks = [];
+
+        for (const char of line) {
+          if (char === '*') {
+            lineItems.push({ type: 'separator', char: '*' });
+            lineMarks.push(null);  // separators don't have marks
+          } else if (!/\s/.test(char)) {
+            // Any non-whitespace, non-separator character is markable
+            lineItems.push({ type: 'letter', char: char });
+            lineMarks.push(null);  // initially unmarked
+          }
         }
+
+        lines.push(lineItems);
+        marks.push(lineMarks);
       }
       renderLetters();
       updatePattern();
@@ -394,7 +427,7 @@
 
     function clearAll() {
       document.getElementById('inputText').value = '';
-      letters = [];
+      lines = [];
       marks = [];
       renderLetters();
       updatePattern();
@@ -402,45 +435,53 @@
 
     function renderLetters() {
       const container = document.getElementById('lettersContainer');
-      if (items.length === 0) {
+      if (lines.length === 0 || lines.every(line => line.length === 0)) {
         container.innerHTML = '<span style="color: #95a5a6;">Enter text and click "Analyze Text"</span>';
         return;
       }
 
-      container.innerHTML = items.map((item, index) => {
-        if (item.type === 'separator') {
-          return '<div class="separator">*</div>';
+      container.innerHTML = lines.map((lineItems, lineIndex) => {
+        if (lineItems.length === 0) {
+          return '<div class="line-container" style="min-height: 40px; color: #bdc3c7; font-style: italic;">(empty line)</div>';
         }
 
-        const mark = marks[index];
-        let markClass = 'mark-none';
-        let markSymbol = '?';
+        const lineContent = lineItems.map((item, itemIndex) => {
+          if (item.type === 'separator') {
+            return '<div class="separator">*</div>';
+          }
 
-        if (mark === '/') {
-          markClass = 'mark-slash';
-          markSymbol = '/';
-        } else if (mark === 'o') {
-          markClass = 'mark-o';
-          markSymbol = 'o';
-        }
+          const mark = marks[lineIndex][itemIndex];
+          let markClass = 'mark-none';
+          let markSymbol = '?';
 
-        return `
-          <div class="letter-box" onclick="toggleMark(${index})">
-            <div class="letter">${item.char}</div>
-            <div class="mark ${markClass}">${markSymbol}</div>
-          </div>
-        `;
+          if (mark === '/') {
+            markClass = 'mark-slash';
+            markSymbol = '/';
+          } else if (mark === 'o') {
+            markClass = 'mark-o';
+            markSymbol = 'o';
+          }
+
+          return `
+            <div class="letter-box" onclick="toggleMark(${lineIndex}, ${itemIndex})">
+              <div class="letter">${item.char}</div>
+              <div class="mark ${markClass}">${markSymbol}</div>
+            </div>
+          `;
+        }).join('');
+
+        return `<div class="line-container">${lineContent}</div>`;
       }).join('');
     }
 
-    function toggleMark(index) {
-      const current = marks[index];
+    function toggleMark(lineIndex, itemIndex) {
+      const current = marks[lineIndex][itemIndex];
       if (current === null) {
-        marks[index] = '/';
+        marks[lineIndex][itemIndex] = '/';
       } else if (current === '/') {
-        marks[index] = 'o';
+        marks[lineIndex][itemIndex] = 'o';
       } else {
-        marks[index] = null;
+        marks[lineIndex][itemIndex] = null;
       }
       renderLetters();
       updatePattern();
@@ -449,17 +490,23 @@
     function updatePattern() {
       const patternDisplay = document.getElementById('patternDisplay');
 
-      // Build display pattern (with spaces for separators) and match pattern (without)
-      let displayParts = [];
+      // Build display patterns per line and combined match pattern
+      let allDisplayLines = [];
       let matchPattern = '';
 
-      items.forEach((item, index) => {
-        if (item.type === 'separator') {
-          displayParts.push(' ');
-        } else if (marks[index] !== null) {
-          displayParts.push(marks[index]);
-          matchPattern += marks[index];
-        }
+      lines.forEach((lineItems, lineIndex) => {
+        let lineDisplayParts = [];
+
+        lineItems.forEach((item, itemIndex) => {
+          if (item.type === 'separator') {
+            lineDisplayParts.push(' ');
+          } else if (marks[lineIndex][itemIndex] !== null) {
+            lineDisplayParts.push(marks[lineIndex][itemIndex]);
+            matchPattern += marks[lineIndex][itemIndex];
+          }
+        });
+
+        allDisplayLines.push(lineDisplayParts);
       });
 
       if (matchPattern.length === 0) {
@@ -469,14 +516,18 @@
         return;
       }
 
-      // Color-code the pattern display (with spaces for separators)
-      patternDisplay.innerHTML = displayParts.map(char =>
-        char === '/' ? '<span class="slash">/</span>'
-        : char === 'o' ? '<span class="o">o</span>'
-        : '&nbsp;&nbsp;'
-      ).join('');
+      // Color-code the pattern display (with spaces for separators), one line per input line
+      patternDisplay.innerHTML = allDisplayLines.map(lineParts => {
+        if (lineParts.length === 0) return '<div class="pattern-line">&nbsp;</div>';
+        const lineHtml = lineParts.map(char =>
+          char === '/' ? '<span class="slash">/</span>'
+          : char === 'o' ? '<span class="o">o</span>'
+          : '&nbsp;&nbsp;'
+        ).join('');
+        return `<div class="pattern-line">${lineHtml}</div>`;
+      }).join('');
 
-      // Calculate matches using pattern without spaces
+      // Calculate matches using combined pattern without spaces
       const results = calculateMatches(matchPattern);
       renderResults(results);
     }
